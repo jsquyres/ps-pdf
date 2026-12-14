@@ -29,6 +29,13 @@ set -euo pipefail
 INSTALL_DIR=/opt/ps-pdf
 APP_IMAGE=ghcr.io/jsquyres/ps-pdf:latest
 CADDY_IMAGE=caddy:2
+# The images' org.opencontainers.image.source labels, used to clean
+# up only this deployment's old images, and nothing else on the server
+SOURCE_LABEL=org.opencontainers.image.source
+IMAGE_SOURCES=(
+    https://github.com/jsquyres/ps-pdf
+    https://github.com/caddyserver/caddy-docker
+)
 UPDATE_UNIT=ps-pdf-update
 
 SETTINGS=(DOMAIN ACME_EMAIL RECAPTCHA_SITE_KEY RECAPTCHA_SECRET_KEY)
@@ -303,6 +310,15 @@ volumes:
 EOF
 }
 
+# The update service's commands to remove the old images it replaced
+prune_exec_lines() {
+    local source
+    for source in "${IMAGE_SOURCES[@]}"; do
+        printf 'ExecStart=/usr/bin/docker image prune -f --filter %s\n' \
+            "label=$SOURCE_LABEL=$source"
+    done
+}
+
 write_update_timer() {
     write_file "/etc/systemd/system/$UPDATE_UNIT.service" 644 \
         <<EOF
@@ -317,7 +333,7 @@ Type=oneshot
 WorkingDirectory=$INSTALL_DIR
 ExecStart=/usr/bin/docker compose pull --quiet
 ExecStart=/usr/bin/docker compose up -d --remove-orphans
-ExecStart=/usr/bin/docker image prune -f
+$(prune_exec_lines)
 EOF
     write_file "/etc/systemd/system/$UPDATE_UNIT.timer" 644 \
         <<EOF
@@ -366,7 +382,17 @@ start_services() {
     cd "$INSTALL_DIR"
     docker compose up -d --pull always --remove-orphans
     reload_caddy
-    docker image prune -f > /dev/null
+    prune_old_images
+}
+
+# Remove the old images that this deployment's updates replaced (and
+# no other images on the server)
+prune_old_images() {
+    local source
+    for source in "${IMAGE_SOURCES[@]}"; do
+        docker image prune -f \
+            --filter "label=$SOURCE_LABEL=$source" > /dev/null
+    done
 }
 
 # A running Caddy does not notice a changed Caddyfile on its own, so

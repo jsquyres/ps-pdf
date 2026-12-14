@@ -41,6 +41,9 @@ automatic updates, run this on the server:
 curl -fsSL https://raw.githubusercontent.com/jsquyres/ps-pdf/main/deploy/install.sh | sudo bash
 ```
 
+The app's image (`ghcr.io/jsquyres/ps-pdf`) is public, so the server
+needs no GitHub credentials.
+
 Before running it:
 
 - Point a DNS name (e.g., `pdf.example.com`) at the server.
@@ -58,9 +61,10 @@ It then:
   real client addresses (see `TRUSTED_PROXY_COUNT`, below).
 - Installs a systemd timer that, every day between 03:00 and 04:00
   (server time), pulls the latest images (the app's `:latest` tag,
-  which is published on every merge to `main`, and Caddy) and
-  restarts anything that changed.  Every merge to `main` therefore
-  reaches the server within a day.
+  which is published on every merge to `main`, and Caddy), restarts
+  anything that changed, and removes the old images it replaced
+  (other images on the server are left alone).  Every merge to
+  `main` therefore reaches the server within a day.
 - Rotates the app's logs weekly.
 
 Everything lives in `/opt/ps-pdf`.  To change settings, or to update
