@@ -21,7 +21,7 @@ Installing takes one command, run on a new server.
    plenty.  The install stops with an error on a server with less
    than 1 GB.
 2. **A web address for it.**  Pick a name, e.g.,
-   `pdf.example.org`, and have whoever manages your domain's DNS add
+   `pdf.example.com`, and have whoever manages your domain's DNS add
    an "A record" that points that name at the server's IP address.
 3. **Web traffic allowed in.**  If your cloud provider has a
    firewall for the server, allow HTTP (port 80) and HTTPS (port
@@ -44,7 +44,7 @@ Installing takes one command, run on a new server.
 3. Answer the questions:
 
    - **DNS name of this server**: the web address, e.g.,
-     `pdf.example.org`.
+     `pdf.example.com`.
    - **Email for Let's Encrypt notices** (optional): an email address
      for notices about the site's HTTPS certificate, or just press
      Enter.
@@ -56,7 +56,7 @@ Installing takes one command, run on a new server.
 4. Wait a few minutes.  When it is done, it prints:
 
    ```
-   The PDF Letter Processor is installed: https://pdf.example.org/
+   The PDF Letter Processor is installed: https://pdf.example.com/
    ```
 
    Open that address in a web browser.
@@ -66,11 +66,10 @@ updates every night), and renews its own HTTPS certificate.
 
 ### Getting reCAPTCHA keys
 
-1. Go to the
-   [Google reCAPTCHA admin console](https://www.google.com/recaptcha/admin/create)
-   and sign in with a Google account.
+1. Go to the [Google reCAPTCHA admin console][recaptcha-admin] and
+   sign in with a Google account.
 2. Create a key, and choose **reCAPTCHA v3** (score based).
-3. Add the server's web address (e.g., `pdf.example.org`) as a
+3. Add the server's web address (e.g., `pdf.example.com`) as a
    domain.
 4. Copy the **site key** and the **secret key**: the install command
    asks for them.
@@ -78,6 +77,8 @@ updates every night), and renews its own HTTPS certificate.
 If uploads fail with an error about the reCAPTCHA check, make sure
 the web address is in the key's list of domains.  A change there can
 take a few minutes to take effect.
+
+[recaptcha-admin]: https://www.google.com/recaptcha/admin/create
 
 ### Changing settings
 
@@ -88,13 +89,13 @@ it.
 
 ### If something goes wrong
 
-- **"This server has N MiB of RAM, but the app needs at least
-  1 GB."**  Resize the server to 1 GB of memory or more, then run
+- **"ERROR: This server has N MiB of RAM, but the app needs at
+  least 1 GB."**  Resize the server to 1 GB of memory or more, then run
   the command again.
-- **"WARNING: pdf.example.org does not resolve yet."**  The DNS
+- **"WARNING: pdf.example.com does not resolve yet."**  The DNS
   record is missing or has not taken effect yet.  Fix it, wait a few
   minutes, then run the command again.
-- **"WARNING: https://pdf.example.org/ is not responding yet."**
+- **"WARNING: https://pdf.example.com/ is not responding yet."**
   Check the DNS record and the firewall (ports 80 and 443), then run
   the command again.
 - **A warning about the reCAPTCHA keys.**  See
@@ -175,7 +176,7 @@ user-data), give the settings as environment variables instead:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jsquyres/ps-pdf/main/deploy/install.sh \
-  | sudo DOMAIN=pdf.example.org ACME_EMAIL=you@example.org \
+  | sudo DOMAIN=pdf.example.com ACME_EMAIL=you@example.com \
       RECAPTCHA_SITE_KEY=... RECAPTCHA_SECRET_KEY=... bash
 ```
 
@@ -194,19 +195,28 @@ Run it:
 docker run -d --name ps-pdf --restart unless-stopped \
   -p 5000:5000 \
   -v ~/ps-pdf-logs:/var/log/pdf-processor \
-  -e RECAPTCHA_SITE_KEY=... \
-  -e RECAPTCHA_SECRET_KEY=... \
   ghcr.io/jsquyres/ps-pdf:latest
 ```
 
-Then open `http://localhost:5000`.
+Then open `http://localhost:5000`.  To use reCAPTCHA, add both of
+its keys (replace `YOUR_SITE_KEY` and `YOUR_SECRET_KEY` with the real
+keys):
+
+```bash
+docker run -d --name ps-pdf --restart unless-stopped \
+  -p 5000:5000 \
+  -v ~/ps-pdf-logs:/var/log/pdf-processor \
+  -e RECAPTCHA_SITE_KEY=YOUR_SITE_KEY \
+  -e RECAPTCHA_SECRET_KEY=YOUR_SECRET_KEY \
+  ghcr.io/jsquyres/ps-pdf:latest
+```
 
 - `-p 8080:5000` serves it on port 8080 instead.
 - The `-v` option keeps gunicorn's `access.log` and `error.log` on
   the host; without it, they are lost when the container is removed.
-- The reCAPTCHA keys are optional: without them, the app skips the
-  reCAPTCHA check.  reCAPTCHA only works on the domains listed for
-  its key (add `localhost` to test locally).
+- Without the reCAPTCHA keys, the app skips the reCAPTCHA check.
+  reCAPTCHA only works on the domains listed for its key (add
+  `localhost` to test locally).
 - `docker logs ps-pdf`, `docker stop ps-pdf`, `docker start ps-pdf`
   and `docker rm ps-pdf` manage the container.
 
