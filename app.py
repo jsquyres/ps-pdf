@@ -328,13 +328,28 @@ def remove_processing_dir(processing_dir):
     except OSError as e:
         app.logger.error(f"Error cleaning up {processing_dir}: {e}")
 
+def list_processing_dirs():
+    """
+    Return the entries in the processing folder.  Return an empty list
+    if the folder is missing (e.g., removed by a /tmp cleaner; uploads
+    will recreate it) or cannot be read.
+    """
+    try:
+        return list(Path(app.config['PROCESSING_FOLDER']).iterdir())
+    except FileNotFoundError:
+        return []
+    except OSError as e:
+        app.logger.error(f"Error listing processing folder: {e}")
+        return []
+
 def remove_stale_processing_dirs():
     """
     Remove processing directories older than STALE_DIR_MAX_AGE.
     These are left behind by uploads that were never downloaded.
+    This is best-effort housekeeping: it never raises.
     """
     cutoff = time.time() - STALE_DIR_MAX_AGE
-    for entry in Path(app.config['PROCESSING_FOLDER']).iterdir():
+    for entry in list_processing_dirs():
         try:
             is_stale = entry.is_dir() and entry.stat().st_mtime < cutoff
         except OSError:
@@ -342,9 +357,39 @@ def remove_stale_processing_dirs():
         if is_stale:
             remove_processing_dir(entry)
 
+DOWNLOAD_GONE_MESSAGE = (
+    'This download is no longer available.  Each result can be '
+    'downloaded only once, and results that are not downloaded are '
+    'deleted after an hour.  Please process the PDF again.'
+)
+DOWNLOAD_FAILED_MESSAGE = (
+    'The download could not be opened.  Please process the PDF again.'
+)
+
+def download_error_page(message, status):
+    """
+    Render an HTML error page for a failed download.  Downloads are
+    browser navigations (not fetch() calls), so a JSON error would
+    replace the app with raw JSON.
+    """
+    return render_template('download_error.html', message=message), status
+
+def send_zip(zip_file):
+    """Build a response that sends an open zip file as an attachment."""
+    response = send_file(
+        zip_file,
+        as_attachment=True,
+        download_name='processed_letters.zip',
+        mimetype='application/zip'
+    )
+    # send_file() only sets Content-Length when given a path
+    response.content_length = os.fstat(zip_file.fileno()).st_size
+    return response
+
 @app.route('/')
 def index():
     """Display the upload form."""
+    remove_stale_processing_dirs()
     return render_template('index.html', recaptcha_site_key=RECAPTCHA_SITE_KEY)
 
 @app.route('/robots.txt')
@@ -442,20 +487,20 @@ def download_file(process_id):
     try:
         zip_file = open(zip_path, 'rb')
     except FileNotFoundError:
-        return jsonify({'error': 'File not found'}), 404
+        return download_error_page(DOWNLOAD_GONE_MESSAGE, 404)
     except OSError as e:
-        return jsonify({'error': str(e)}), 500
+        app.logger.error(f"Error opening {zip_path}: {e}")
+        return download_error_page(DOWNLOAD_FAILED_MESSAGE, 500)
 
-    remove_processing_dir(processing_dir)
+    response = send_zip(zip_file)
 
-    response = send_file(
-        zip_file,
-        as_attachment=True,
-        download_name='processed_letters.zip',
-        mimetype='application/zip'
-    )
-    # send_file() only sets Content-Length when given a path
-    response.content_length = os.fstat(zip_file.fileno()).st_size
+    if request.method == 'HEAD':
+        # A HEAD response has no body, so it must not use up the
+        # one-time download
+        zip_file.close()
+    else:
+        remove_processing_dir(processing_dir)
+
     return response
 
 if __name__ == '__main__':
