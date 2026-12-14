@@ -9,11 +9,42 @@ import zipfile
 import requests
 from pathlib import Path
 from flask import Flask, render_template, request, send_file, jsonify
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import secure_filename
 from pypdf import PdfReader, PdfWriter
 import pdfplumber
 
+def trusted_proxy_count():
+    """
+    The number of reverse proxies (e.g., Caddy) in front of the app,
+    from the TRUSTED_PROXY_COUNT environment variable (default: 0).
+    """
+    value = os.environ.get('TRUSTED_PROXY_COUNT', '0') or '0'
+    try:
+        count = int(value)
+    except ValueError:
+        count = -1
+    if count < 0:
+        raise ValueError('TRUSTED_PROXY_COUNT must be a non-negative '
+                         f'integer, not {value!r}')
+    return count
+
+def trust_proxies(wsgi_app, count):
+    """
+    When the app is behind `count` reverse proxies, take the client's
+    address from the X-Forwarded-For header that they add.  This
+    rewrites REMOTE_ADDR, which is also what gunicorn's access log
+    shows, so the logs show the real client instead of the proxy.
+
+    Only do this when there really is a proxy in front of the app:
+    otherwise clients could log any address they like.
+    """
+    if count == 0:
+        return wsgi_app
+    return ProxyFix(wsgi_app, x_for=count)
+
 app = Flask(__name__)
+app.wsgi_app = trust_proxies(app.wsgi_app, trusted_proxy_count())
 app.config['UPLOAD_FOLDER'] = '/tmp/pdf-processor/uploads'
 app.config['PROCESSING_FOLDER'] = '/tmp/pdf-processor/processing'
 app.config['MAX_CONTENT_LENGTH'] = 100 * 1024 * 1024  # 100MB max file size

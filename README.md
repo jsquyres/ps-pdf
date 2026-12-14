@@ -145,6 +145,25 @@ docker run -d \
 
 This will make the application available on port 8080 on your host.
 
+#### Run Behind a Reverse Proxy
+
+When the container is behind a reverse proxy (e.g., Caddy or nginx),
+every request appears to come from the proxy.  To log the real client
+addresses instead, set `TRUSTED_PROXY_COUNT` to the number of proxies
+in front of the app (usually 1):
+
+```bash
+docker run -d \
+  -e TRUSTED_PROXY_COUNT=1 \
+  ...
+```
+
+The app then takes the client address from the `X-Forwarded-For`
+header that the proxy adds, in both the app and the gunicorn access
+log.  Only set this when there really is a proxy in front of the app:
+otherwise, clients can make the logs show any address they like.  It
+defaults to 0 (no proxy).
+
 ## Accessing the Application
 
 Once the container is running, open your web browser and navigate to:
