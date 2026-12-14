@@ -1,0 +1,7 @@
+# The desktop app (desktop_app.py): the PDF processing (the same
+# versions as in requirements.txt), Pillow (for the logo), and
+# PyInstaller (to package it; see desktop/build.py)
+pypdf==7.3.1
+pdfplumber==0.11.11
+pillow==13.0.0
+pyinstaller==6.22.3

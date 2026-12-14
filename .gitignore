@@ -1,2 +1,7 @@
 __pycache__/
 .pytest_cache/
+
+# Desktop app builds (desktop/build.py)
+build/
+dist/
+_version.py

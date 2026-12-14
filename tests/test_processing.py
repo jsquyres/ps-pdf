@@ -5,8 +5,8 @@ import zipfile
 
 from pypdf import PdfReader
 
-import app as app_module
-from conftest import LETTERS, expected_filename
+import letters
+from sample_pdf import LETTERS, expected_filename
 
 
 def page_count(pdf):
@@ -17,8 +17,8 @@ def page_count(pdf):
 
 
 def test_split_into_letters(letters_pdf, tmp_path):
-    mapping = app_module.split_pdf_into_letters(str(letters_pdf),
-                                                str(tmp_path))
+    mapping = letters.split_pdf_into_letters(str(letters_pdf),
+                                             str(tmp_path))
 
     assert sorted(mapping) == [env for env, _, _ in LETTERS]
     for envelope, name, num_pages in LETTERS:
@@ -32,7 +32,7 @@ def test_split_into_letters(letters_pdf, tmp_path):
 def test_even_page_pdf_starts_each_letter_on_a_front(letters_pdf,
                                                      tmp_path):
     output = tmp_path / "even.pdf"
-    app_module.create_even_page_pdf(str(letters_pdf), str(output), {})
+    letters.create_even_page_pdf(str(letters_pdf), str(output))
 
     pages = PdfReader(output).pages
     expected_total = sum(n + n % 2 for _, _, n in LETTERS)
@@ -58,7 +58,7 @@ def test_upload_and_download_zip(client, process_id):
     archive = zipfile.ZipFile(io.BytesIO(response.data))
     expected = {f"individual-letters/{expected_filename(env, name)}"
                 for env, name, _ in LETTERS}
-    expected.add("even_page_letters.pdf")
+    expected.add("master-double-sided.pdf")
     assert set(archive.namelist()) == expected
 
     for envelope, name, num_pages in LETTERS:

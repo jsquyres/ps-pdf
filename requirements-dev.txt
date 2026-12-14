@@ -2,3 +2,6 @@
 -r requirements.txt
 pytest==9.2.0
 reportlab==5.1.3
+# The desktop app (tests/test_desktop_app.py) also needs Pillow, and
+# a Python with Tkinter
+pillow==13.0.0
