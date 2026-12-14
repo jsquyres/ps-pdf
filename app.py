@@ -397,6 +397,14 @@ DOWNLOAD_FAILED_MESSAGE = (
     'The download could not be opened.  Please process the PDF again.'
 )
 
+# The details of a processing failure go to the log, not to the
+# browser: they can include internal details such as file paths
+PROCESSING_FAILED_MESSAGE = (
+    'This PDF could not be processed.  Make sure that it is a '
+    'ParishSoft contribution-letter PDF, and that it is not '
+    'password-protected.'
+)
+
 def download_error_page(message, status):
     """
     Render an HTML error page for a failed download.  Downloads are
@@ -492,9 +500,10 @@ def upload_file():
             'letters_count': len(family_mapping)
         })
 
-    except Exception as e:
+    except Exception:
+        app.logger.exception(f"Processing {process_id} failed")
         remove_processing_dir(processing_dir)
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': PROCESSING_FAILED_MESSAGE}), 500
 
 @app.route('/download/<uuid:process_id>')
 def download_file(process_id):

@@ -1,0 +1,25 @@
+# Weekly pull requests to update dependencies.  The actions and the
+# Python packages each come in one grouped pull request; the Docker
+# base image (the Dockerfile's only image) comes in its own.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      python-packages:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

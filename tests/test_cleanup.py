@@ -72,6 +72,15 @@ def test_failed_upload_leaves_nothing_behind(upload, processing_root):
     assert list(processing_root.iterdir()) == []
 
 
+def test_failed_upload_hides_details(upload, caplog):
+    response = upload(b"this is not a PDF")
+    assert response.status_code == 500
+    message = app_module.PROCESSING_FAILED_MESSAGE
+    assert response.get_json() == {"error": message}
+    # The details go to the log instead
+    assert "Traceback" in caplog.text
+
+
 @pytest.mark.parametrize("trigger", ["upload", "index"])
 def test_stale_dirs_are_swept(trigger, client, upload, processing_root):
     max_age = app_module.STALE_DIR_MAX_AGE

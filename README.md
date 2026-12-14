@@ -1,82 +1,169 @@
-# PDF Letter Processor - Web Application
+# ParishSoft PDF Letter Processor
 
-A self-contained web application for processing PDF contribution letters. This application splits a master PDF into individual family letters and creates an even-page version suitable for duplex printing.
+A small website that takes a ParishSoft contribution-letter "master"
+PDF (one big PDF with every family's letter in it) and gives back a
+ZIP file with:
 
-## Features
+- One PDF per family, named with the family's envelope number and
+  name (e.g., `12345_John_Doe.pdf`).
+- One PDF of all the letters, with a blank page added after every
+  letter that has an odd number of pages, so that each letter starts
+  on a new sheet of paper when it is printed double-sided.
 
-- **Web-based Interface**: Simple drag-and-drop or click-to-upload interface
-- **Bot Protection**: Google reCAPTCHA v3 integration to prevent automated abuse
-- **PDF Splitting**: Automatically splits a master PDF into individual family letters based on "Page X of Y" footers
-- **Even-Page Generation**: Creates a version of the PDF with blank pages inserted to ensure each letter has an even number of pages (ideal for duplex printing)
-- **Automated Naming**: Individual PDFs are named using envelope numbers and family names extracted from the letters
-- **ZIP Download**: All processed PDFs are packaged into a single ZIP file for easy download
+## Installing it
 
-## reCAPTCHA Configuration
+Installing takes one command, run on a new server.
 
-This application uses Google reCAPTCHA v3 to prevent bot submissions. To enable reCAPTCHA protection:
+### What you need first
 
-### 1. Get reCAPTCHA Keys
+1. **A server running Ubuntu 26.04 with at least 1 GB of memory.**
+   A small cloud server (e.g., a 1 GB DigitalOcean droplet) is
+   plenty.  The install stops with an error on a server with less
+   than 1 GB.
+2. **A web address for it.**  Pick a name, e.g.,
+   `pdf.example.com`, and have whoever manages your domain's DNS add
+   an "A record" that points that name at the server's IP address.
+3. **Web traffic allowed in.**  If your cloud provider has a
+   firewall for the server, allow HTTP (port 80) and HTTPS (port
+   443).
+4. **Recommended: reCAPTCHA keys**, which keep bots from using the
+   site.  See [Getting reCAPTCHA keys](#getting-recaptcha-keys).
+   You can skip them, and add them later.
 
-1. Go to [Google reCAPTCHA Admin Console](https://www.google.com/recaptcha/admin/create)
-2. Choose **reCAPTCHA v3**
-3. Add your domain (e.g., `ps-pdf.squyres.com`)
-4. For localhost testing, add `localhost`
-5. Get your **Site Key** and **Secret Key**
+### Run the install command
 
-### 2. Set Environment Variables
+1. Log in to the server's command line as `root` (or as a user that
+   can use `sudo`).  Most cloud providers have a "Console" button
+   for this on the server's page.
+2. Copy this command, paste it in, and press Enter:
 
-The application uses two environment variables:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/jsquyres/ps-pdf/main/deploy/install.sh | sudo bash
+   ```
 
-- `RECAPTCHA_SITE_KEY`: Your reCAPTCHA site key (public)
-- `RECAPTCHA_SECRET_KEY`: Your reCAPTCHA secret key (private)
+3. Answer the questions:
 
-**Note**: These environment variables are optional. Using reCAPTCHA is not recommended for local testing or debugging. If these variables are not set, the application will skip reCAPTCHA verification.
+   - **DNS name of this server**: the web address, e.g.,
+     `pdf.example.com`.
+   - **Email for Let's Encrypt notices** (optional): an email address
+     for notices about the site's HTTPS certificate, or just press
+     Enter.
+   - **reCAPTCHA v3 site key** (optional): the site key, or just
+     press Enter.
+   - **reCAPTCHA v3 secret key** (optional): the secret key, or just
+     press Enter.  What you type is not shown.
 
-## Installing on an Ubuntu Server
+4. Wait a few minutes.  When it is done, it prints:
 
-To install the app on a fresh Ubuntu 26.04 server, with HTTPS and
-automatic updates, run this on the server:
+   ```
+   The PDF Letter Processor is installed: https://pdf.example.com/
+   ```
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/jsquyres/ps-pdf/main/deploy/install.sh | sudo bash
+   Open that address in a web browser.
+
+**That's it.**  The site keeps itself up to date (it installs
+updates every night), and renews its own HTTPS certificate.
+
+### Getting reCAPTCHA keys
+
+1. Go to the [Google reCAPTCHA admin console][recaptcha-admin] and
+   sign in with a Google account.
+2. Create a key, and choose **reCAPTCHA v3** (score based).
+3. Add the server's web address (e.g., `pdf.example.com`) as a
+   domain.
+4. Copy the **site key** and the **secret key**: the install command
+   asks for them.
+
+If uploads fail with an error about the reCAPTCHA check, make sure
+the web address is in the key's list of domains.  A change there can
+take a few minutes to take effect.
+
+[recaptcha-admin]: https://www.google.com/recaptcha/admin/create
+
+### Changing settings
+
+Run the install command again.  It shows the current answers in
+`[brackets]`: press Enter to keep one, or type `-` to clear an
+optional one.  The secret key is never shown: press Enter to keep
+it.
+
+### If something goes wrong
+
+- **"ERROR: This server has N MiB of RAM, but the app needs at
+  least 1 GB."**  Resize the server to 1 GB of memory or more, then run
+  the command again.
+- **"WARNING: pdf.example.com does not resolve yet."**  The DNS
+  record is missing or has not taken effect yet.  Fix it, wait a few
+  minutes, then run the command again.
+- **"WARNING: https://pdf.example.com/ is not responding yet."**
+  Check the DNS record and the firewall (ports 80 and 443), then run
+  the command again.
+- **A warning about the reCAPTCHA keys.**  See
+  [Getting reCAPTCHA keys](#getting-recaptcha-keys).  The site still
+  installs, but uploads fail until the keys are right.
+
+Running the command again is always safe.
+
+## Using it
+
+1. Open the site in a web browser.
+2. Choose the master PDF (or drag and drop it onto the page), then
+   click **Process PDF**.
+3. Click **Download ZIP File**.
+
+The ZIP contains:
+
+```
+processed_letters.zip
+├── individual-letters/
+│   ├── 12345_John_Doe.pdf
+│   ├── 12346_Jane_Smith.pdf
+│   └── ...
+└── even_page_letters.pdf
 ```
 
-The app's image (`ghcr.io/jsquyres/ps-pdf`) is public, so the server
-needs no GitHub credentials.
+Each result can be downloaded **only once**: the server deletes the
+files as soon as the download starts.  Results that are never
+downloaded are deleted once they are more than an hour old (the next
+time anyone uses the site).  To get the ZIP again, process the PDF
+again.
 
-Before running it:
+The site finds where each letter ends from the "Page X of Y" footer
+on each page, and reads the envelope number and family name from the
+first page of each letter.
 
-- Give the server at least 1 GB of RAM: the script refuses to
-  install on less.
-- Point a DNS name (e.g., `pdf.example.com`) at the server.
-- Open ports 80 and 443 to the internet (e.g., in your cloud
-  provider's firewall or security group).
-- If you use reCAPTCHA, add the DNS name to the reCAPTCHA key's
-  domains in the reCAPTCHA admin console.  Until you do, uploads
-  fail, and it can take a few minutes to take effect.  The script
-  warns if Google says the key does not allow the DNS name, or if
-  the keys do not look like a pair.
+---
 
-The script prompts for the DNS name, an optional email address for
-Let's Encrypt notices, and the optional reCAPTCHA keys (see above).
-It then:
+**Everything below is for advanced users.**  Nothing below is needed
+to install or use the site.
 
-- Installs Docker from Ubuntu's packages (unless Docker and Docker
-  Compose are already installed).
-- Runs the app behind [Caddy](https://caddyserver.com), which gets and
-  renews an HTTPS certificate from Let's Encrypt.  The app logs the
-  real client addresses (see `TRUSTED_PROXY_COUNT`, below).
-- Installs a systemd timer that, every day between 03:00 and 04:00
-  (server time), pulls the latest images (the app's `:latest` tag,
-  which is published on every merge to `main`, and Caddy), restarts
+## What the installer sets up
+
+- Docker, from Ubuntu's packages (unless Docker and Docker Compose
+  are already installed).
+- The app's image, `ghcr.io/jsquyres/ps-pdf:latest` (public, so the
+  server needs no GitHub credentials), behind
+  [Caddy](https://caddyserver.com).  Caddy gets and renews an HTTPS
+  certificate from Let's Encrypt, and redirects HTTP to HTTPS.  The
+  app logs the real client addresses (see `TRUSTED_PROXY_COUNT`,
+  below).
+- A systemd timer that, every day between 03:00 and 04:00 (server
+  time), pulls the latest images (the app's `:latest` tag, which is
+  published on every merge to `main`, and Caddy's), restarts
   anything that changed, and removes the old images it replaced
   (other images on the server are left alone).  Every merge to
   `main` therefore reaches the server within a day.
-- Rotates the app's logs weekly.
+- Weekly rotation of the app's logs (8 weeks are kept).
 
-Everything lives in `/opt/ps-pdf`.  To change settings, or to update
-right away, run the script again: it uses the previous answers as
-defaults.  Other useful commands:
+The installer also checks the reCAPTCHA keys as far as it can: it
+asks Google whether the site key allows the DNS name, and checks
+that the two keys look like a pair.  Google cannot check a secret
+key without a token from a browser, so a wrong secret key shows up
+only when an upload fails.
+
+Everything lives in `/opt/ps-pdf`: the settings (`.env`), the
+`compose.yaml`, the Caddy configuration, and the app's logs.  Useful
+commands:
 
 ```bash
 sudo systemctl start ps-pdf-update    # Update now
@@ -93,71 +180,47 @@ curl -fsSL https://raw.githubusercontent.com/jsquyres/ps-pdf/main/deploy/install
       RECAPTCHA_SITE_KEY=... RECAPTCHA_SECRET_KEY=... bash
 ```
 
-## Container Setup
+## Running the container yourself
 
-### Building the Docker Image
-
-From the top-level directory of this repository:
+The image is published as `ghcr.io/jsquyres/ps-pdf` (for amd64 and
+arm64), or you can build it from the top of this repository:
 
 ```bash
-docker build -t pdf-letter-processor .
+docker build -t ps-pdf .
 ```
 
-### Running the Container
-
-#### Basic Run (without persistent logs)
+Run it:
 
 ```bash
-docker run -d \
+docker run -d --name ps-pdf --restart unless-stopped \
   -p 5000:5000 \
-  -e RECAPTCHA_SITE_KEY='your_site_key_here' \
-  -e RECAPTCHA_SECRET_KEY='your_secret_key_here' \
-  --name pdf-processor \
-  pdf-letter-processor
+  -v ~/ps-pdf-logs:/var/log/pdf-processor \
+  ghcr.io/jsquyres/ps-pdf:latest
 ```
 
-#### Run with Persistent Logs
-
-To preserve web server logs even after the container is stopped or removed, map the log directory to your host:
+Then open `http://localhost:5000`.  To use reCAPTCHA, add both of
+its keys (replace `YOUR_SITE_KEY` and `YOUR_SECRET_KEY` with the real
+keys):
 
 ```bash
-docker run -d \
+docker run -d --name ps-pdf --restart unless-stopped \
   -p 5000:5000 \
-  -e RECAPTCHA_SITE_KEY='your_site_key_here' \
-  -e RECAPTCHA_SECRET_KEY='your_secret_key_here' \
-  -v /path/on/host/logs:/var/log/pdf-processor \
-  --name pdf-processor \
-  pdf-letter-processor
+  -v ~/ps-pdf-logs:/var/log/pdf-processor \
+  -e RECAPTCHA_SITE_KEY=YOUR_SITE_KEY \
+  -e RECAPTCHA_SECRET_KEY=YOUR_SECRET_KEY \
+  ghcr.io/jsquyres/ps-pdf:latest
 ```
 
-Replace `/path/on/host/logs` with an actual directory on your host system, for example:
+- `-p 8080:5000` serves it on port 8080 instead.
+- The `-v` option keeps gunicorn's `access.log` and `error.log` on
+  the host; without it, they are lost when the container is removed.
+- Without the reCAPTCHA keys, the app skips the reCAPTCHA check.
+  reCAPTCHA only works on the domains listed for its key (add
+  `localhost` to test locally).
+- `docker logs ps-pdf`, `docker stop ps-pdf`, `docker start ps-pdf`
+  and `docker rm ps-pdf` manage the container.
 
-```bash
-# macOS/Linux example
-docker run -d \
-  -p 5000:5000 \
-  -e RECAPTCHA_SITE_KEY='your_site_key_here' \
-  -e RECAPTCHA_SECRET_KEY='your_secret_key_here' \
-  -v ~/pdf-processor-logs:/var/log/pdf-processor \
-  --name pdf-processor \
-  pdf-letter-processor
-```
-
-#### Run with Custom Port
-
-```bash
-docker run -d \
-  -p 8080:5000 \
-  -e RECAPTCHA_SITE_KEY='your_site_key_here' \
-  -e RECAPTCHA_SECRET_KEY='your_secret_key_here' \
-  -v ~/pdf-processor-logs:/var/log/pdf-processor \
-  --name pdf-processor \
-  pdf-letter-processor
-```
-
-This will make the application available on port 8080 on your host.
-
-#### Run Behind a Reverse Proxy
+### Behind a reverse proxy
 
 When the container is behind a reverse proxy (e.g., Caddy or nginx),
 every request appears to come from the proxy.  To log the real client
@@ -176,152 +239,31 @@ log.  Only set this when there really is a proxy in front of the app:
 otherwise, clients can make the logs show any address they like.  It
 defaults to 0 (no proxy).
 
-## Accessing the Application
+## Technical details
 
-Once the container is running, open your web browser and navigate to:
+- **Flask** web app, served by **gunicorn** (4 workers), using
+  **pypdf** and **pdfplumber** to split and read the PDFs.
+- Uploads are limited to 100 MB, and each request to 5 minutes.
+- Uploaded and generated files live in `/tmp/pdf-processor` (inside
+  the container) until they are deleted, as described in
+  [Using it](#using-it).
+- `/robots.txt` asks search engines not to index the site.
+- There is no login: anyone who knows the site's address can use it.
+  reCAPTCHA keeps bots out, but not people.
 
-```
-http://localhost:5000
-```
+## Development
 
-Or if you mapped to a different port:
-
-```
-http://localhost:8080
-```
-
-## Using the Application
-
-1. **Upload PDF**: Click the upload area or drag and drop a PDF file
-2. **Process**: Click the "Process PDF" button
-3. **Wait**: The application will show a processing indicator
-4. **Download**: Once complete, click "Download ZIP File" to get your processed letters
-
-## Container Management
-
-### View Logs
-
-#### Live logs
-```bash
-docker logs -f pdf-processor
-```
-
-#### Access log files (if using persistent volume)
-```bash
-# On your host system
-tail -f ~/pdf-processor-logs/access.log
-tail -f ~/pdf-processor-logs/error.log
-```
-
-### Stop the Container
+To run the app without Docker, with Python 3.11 or later:
 
 ```bash
-docker stop pdf-processor
-```
-
-### Start the Container
-
-```bash
-docker start pdf-processor
-```
-
-### Remove the Container
-
-```bash
-docker stop pdf-processor
-docker rm pdf-processor
-```
-
-### Restart the Container
-
-```bash
-docker restart pdf-processor
-```
-
-## Output Structure
-
-The downloaded ZIP file contains:
-
-```
-processed_letters.zip
-├── individual-letters/
-│   ├── 12345_John_Doe.pdf
-│   ├── 12346_Jane_Smith.pdf
-│   └── ...
-└── even_page_letters.pdf
-```
-
-- **individual-letters/**: Directory containing one PDF per family letter
-  - Files are named with format: `{envelope_number}_{family_name}.pdf`
-- **even_page_letters.pdf**: Single PDF with blank pages inserted to make each letter an even number of pages
-
-## Technical Details
-
-### Components
-
-- **Flask**: Web framework
-- **Gunicorn**: Production-grade WSGI HTTP server (4 workers)
-- **pypdf**: PDF manipulation library
-- **pdfplumber**: PDF text extraction library
-
-### Processing Logic
-
-1. **Letter Detection**: Uses "Page X of Y" footer pattern to identify letter boundaries
-2. **Information Extraction**: Extracts envelope number and family name from the first page
-3. **Individual PDFs**: Creates separate PDF files for each family letter
-4. **Even-Page PDF**: Analyzes page counts and inserts blank pages after odd-page letters
-5. **ZIP Creation**: Packages all files for convenient download
-
-### Timeouts and Limits
-
-- Upload size limit: 100MB
-- Request timeout: 300 seconds (5 minutes)
-- Worker processes: 4
-
-## Troubleshooting
-
-### Container won't start
-
-Check logs:
-```bash
-docker logs pdf-processor
-```
-
-### Can't access the web interface
-
-1. Verify container is running: `docker ps`
-2. Check port mapping: Ensure `-p 5000:5000` matches your browser URL
-3. Check firewall settings on host
-
-### Processing fails
-
-1. Check error logs in the mapped volume directory
-2. Ensure PDF has "Page X of Y" footers on each page
-3. Verify PDF is not corrupted or password-protected
-
-### Permission issues with log directory
-
-```bash
-# On Linux/macOS, ensure the log directory has proper permissions
-mkdir -p ~/pdf-processor-logs
-chmod 755 ~/pdf-processor-logs
-```
-
-## Development Mode
-
-To run the application without Docker (for development):
-
-```bash
-# Install dependencies
 pip install -r requirements.txt
-
-# Run with Flask development server
-python app.py
+flask --app app run
 ```
 
-The application will be available at `http://localhost:5000`
+Then open `http://localhost:5000`.  (On macOS, port 5000 may be taken
+by AirPlay Receiver: add `--port 5001`.)
 
-## Running the Tests
+### Running the tests
 
 The tests generate their own sample master PDF (made-up letters laid
 out the way the app expects), so no real data is needed:
@@ -331,32 +273,17 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-The tests also run in GitHub Actions on every push and pull request,
-using the same Python version as the `Dockerfile`.  The Docker image
-is only built (and, for the `main` branch, pushed to `ghcr.io`) if the
-tests pass.
+### GitHub Actions and Dependabot
 
-The workflow can also deploy the image to a server over SSH after
-each push to `main`.  That step is disabled unless the
-`DEPLOY_ENABLED` repository variable is set to `true`.
+On every push and pull request, GitHub Actions runs the tests (with
+the same Python version as the `Dockerfile`), then builds the Docker
+image.  For pushes to `main`, it also publishes the image to
+`ghcr.io/jsquyres/ps-pdf` as `:latest`, which servers installed with
+the install command pick up within a day.
 
-## Security Notes
-
-- **Bot Protection**: reCAPTCHA v3 is implemented to prevent automated abuse (requires configuration)
-- **Search Engine Protection**: robots.txt endpoint prevents search engine indexing
-- **Temporary File Cleanup**: Uploaded PDFs and generated files are
-  removed when the ZIP is downloaded (so each result can be downloaded
-  only once) or when processing fails.  Results that are never
-  downloaded are removed once they are more than an hour old, the
-  next time anyone loads the page or uploads a PDF; on an idle server,
-  they remain until then.
-- No user authentication is implemented
-- For production use, consider adding:
-  - User authentication/authorization
-  - HTTPS/TLS (required for reCAPTCHA in production)
-  - Rate limiting at reverse proxy level
-  - Resource limits and monitoring
-  - Regular security updates
+The actions are pinned to commit SHAs.  Dependabot opens weekly pull
+requests to update the actions, the Python packages, and the Docker
+base image.
 
 ## License
 
