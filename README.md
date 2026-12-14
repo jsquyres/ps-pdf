@@ -32,6 +32,55 @@ The application uses two environment variables:
 
 **Note**: These environment variables are optional. Using reCAPTCHA is not recommended for local testing or debugging. If these variables are not set, the application will skip reCAPTCHA verification.
 
+## Installing on an Ubuntu Server
+
+To install the app on a fresh Ubuntu 26.04 server, with HTTPS and
+automatic updates, run this on the server:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/jsquyres/ps-pdf/main/deploy/install.sh | sudo bash
+```
+
+Before running it:
+
+- Point a DNS name (e.g., `pdf.example.com`) at the server.
+- Open ports 80 and 443 to the internet (e.g., in your cloud
+  provider's firewall or security group).
+
+The script prompts for the DNS name, an optional email address for
+Let's Encrypt notices, and the optional reCAPTCHA keys (see above).
+It then:
+
+- Installs Docker from Ubuntu's packages (unless Docker and Docker
+  Compose are already installed).
+- Runs the app behind [Caddy](https://caddyserver.com), which gets and
+  renews an HTTPS certificate from Let's Encrypt.
+- Installs a systemd timer that, every day between 03:00 and 04:00
+  (server time), pulls the latest images (the app's `:latest` tag,
+  which is published on every merge to `main`, and Caddy) and
+  restarts anything that changed.  Every merge to `main` therefore
+  reaches the server within a day.
+- Rotates the app's logs weekly.
+
+Everything lives in `/opt/ps-pdf`.  To change settings, or to update
+right away, run the script again: it uses the previous answers as
+defaults.  Other useful commands:
+
+```bash
+sudo systemctl start ps-pdf-update    # Update now
+cd /opt/ps-pdf && sudo docker compose logs -f    # Service logs
+ls /opt/ps-pdf/logs/                  # App (gunicorn) logs
+```
+
+Where there is no terminal to prompt on (e.g., in cloud-init
+user-data), give the settings as environment variables instead:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/jsquyres/ps-pdf/main/deploy/install.sh \
+  | sudo DOMAIN=pdf.example.com ACME_EMAIL=you@example.com \
+      RECAPTCHA_SITE_KEY=... RECAPTCHA_SECRET_KEY=... bash
+```
+
 ## Container Setup
 
 ### Building the Docker Image
