@@ -351,6 +351,38 @@
             errorMessage.classList.remove('visible');
         }
 
+        // Get a reCAPTCHA token.  grecaptcha fails without an Error
+        // of its own (e.g., when the site key does not allow this
+        // domain), so throw one that says what went wrong.
+        async function getRecaptchaToken() {
+            {% if recaptcha_site_key %}
+            try {
+                return await grecaptcha.execute(
+                    '{{ recaptcha_site_key }}', {action: 'upload'});
+            } catch (error) {
+                throw new Error('The reCAPTCHA check did not work. ' +
+                    'Please try again in a few minutes.  If it keeps ' +
+                    'failing, this site may not be registered with ' +
+                    'its reCAPTCHA key, or a browser extension may ' +
+                    'be blocking reCAPTCHA.');
+            }
+            {% else %}
+            return '';
+            {% endif %}
+        }
+
+        // Read the server's JSON reply.  An error page that is not
+        // JSON (e.g., from the proxy in front of the app) becomes an
+        // Error that gives its HTTP status.
+        async function readReply(response) {
+            try {
+                return await response.json();
+            } catch (error) {
+                throw new Error('The server could not process the ' +
+                    `file (HTTP ${response.status}).`);
+            }
+        }
+
         // Process button click
         processBtn.addEventListener('click', async () => {
             if (!selectedFile) return;
@@ -359,11 +391,7 @@
             processingSection.classList.add('visible');
 
             try {
-                // Get reCAPTCHA token
-                let token = '';
-                {% if recaptcha_site_key %}
-                token = await grecaptcha.execute('{{ recaptcha_site_key }}', {action: 'upload'});
-                {% endif %}
+                const token = await getRecaptchaToken();
 
                 const formData = new FormData();
                 formData.append('pdf', selectedFile);
@@ -374,7 +402,7 @@
                     body: formData
                 });
 
-                const data = await response.json();
+                const data = await readReply(response);
 
                 if (data.success) {
                     processId = data.process_id;
@@ -388,7 +416,8 @@
             } catch (error) {
                 processingSection.classList.remove('visible');
                 uploadSection.style.display = 'block';
-                showError('Error: ' + error.message);
+                showError('Error: ' +
+                    (error.message || 'something went wrong.'));
             }
         });
 
