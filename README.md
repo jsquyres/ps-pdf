@@ -244,7 +244,9 @@ The application will be available at `http://localhost:5000`
 
 - **Bot Protection**: reCAPTCHA v3 is implemented to prevent automated abuse (requires configuration)
 - **Search Engine Protection**: robots.txt endpoint prevents search engine indexing
-- **Temporary File Cleanup**: Uploaded PDFs are automatically cleaned up after download
+- **Temporary File Cleanup**: Uploaded PDFs and generated files are
+  removed when the ZIP is downloaded (so each download link works only
+  once), when processing fails, or after 1 hour if never downloaded
 - No user authentication is implemented
 - For production use, consider adding:
   - User authentication/authorization
