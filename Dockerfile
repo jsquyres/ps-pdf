@@ -1,13 +1,9 @@
-FROM python:3.11-slim
+FROM python:3.15-slim
 
-LABEL org.opencontainers.image.description Trivial ParishSoft PDF letter processor
+LABEL org.opencontainers.image.description="Trivial ParishSoft PDF letter processor"
 
 # Set working directory
 WORKDIR /app
-
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements and install Python dependencies
 COPY requirements.txt .
