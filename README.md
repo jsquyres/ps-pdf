@@ -51,6 +51,11 @@ Before running it:
 - Point a DNS name (e.g., `pdf.example.com`) at the server.
 - Open ports 80 and 443 to the internet (e.g., in your cloud
   provider's firewall or security group).
+- If you use reCAPTCHA, add the DNS name to the reCAPTCHA key's
+  domains in the reCAPTCHA admin console.  Until you do, uploads
+  fail, and it can take a few minutes to take effect.  The script
+  warns if Google says the key does not allow the DNS name, or if
+  the keys do not look like a pair.
 
 The script prompts for the DNS name, an optional email address for
 Let's Encrypt notices, and the optional reCAPTCHA keys (see above).

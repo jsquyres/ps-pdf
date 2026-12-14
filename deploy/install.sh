@@ -41,6 +41,9 @@ UPDATE_UNIT=ps-pdf-update
 # least 1 GB of RAM.  The kernel keeps some for itself (a 1 GB
 # DigitalOcean droplet reports 961 MiB), so the check allows for that.
 MIN_MEMORY_MIB=850
+# Google's page for loading a reCAPTCHA widget, which reports whether a
+# site key may be used on a domain
+RECAPTCHA_ANCHOR_URL=https://www.google.com/recaptcha/api2/anchor
 
 SETTINGS=(DOMAIN ACME_EMAIL RECAPTCHA_SITE_KEY RECAPTCHA_SECRET_KEY)
 # The settings given in the environment (even if empty)
@@ -187,6 +190,11 @@ settings_are_valid() {
         warn 'Give both reCAPTCHA keys, or neither'
         ok=1
     fi
+    if [[ -n $RECAPTCHA_SITE_KEY &&
+          $RECAPTCHA_SITE_KEY == "$RECAPTCHA_SECRET_KEY" ]]; then
+        warn 'The reCAPTCHA site key and secret key must differ'
+        ok=1
+    fi
     return $ok
 }
 
@@ -209,10 +217,61 @@ check_dns() {
         warn "$DOMAIN does not resolve yet.  HTTPS will not work" \
              "until its DNS points at this server."
     fi
+}
+
+#--------------------------------------------------------------------
+# reCAPTCHA checks.  Google offers no way to check a secret key
+# without a token from a browser, so these catch only some mistakes,
+# and only warn.
+#--------------------------------------------------------------------
+
+# A key pair's site and secret keys are 40 characters long, and the
+# first 13 are the same
+check_recaptcha_key_pair() {
+    local site=$RECAPTCHA_SITE_KEY secret=$RECAPTCHA_SECRET_KEY
+    if (( ${#site} != 40 || ${#secret} != 40 )) ||
+       [[ ${site:0:13} != "${secret:0:13}" ]]; then
+        warn 'The reCAPTCHA keys do not look like the site key and' \
+             'secret key of the same reCAPTCHA key.'
+    fi
+}
+
+# Print Google's complaint about using the site key on $DOMAIN, if it
+# has one.  Print nothing if Google cannot be reached.
+recaptcha_site_key_error() {
+    local origin page re='Invalid (domain for site key|site key)'
+    origin=$(printf 'https://%s:443' "$DOMAIN" | base64 -w 0 |
+             tr '+/' '-_' | tr -d '=')
+    page=$(curl -fsS --max-time 10 -G "$RECAPTCHA_ANCHOR_URL" \
+               --data-urlencode "k=$RECAPTCHA_SITE_KEY" \
+               --data-urlencode "co=$origin" \
+               --data-urlencode hl=en \
+               --data-urlencode size=invisible 2> /dev/null) || return 0
+    if [[ $page =~ $re ]]; then
+        echo "${BASH_REMATCH[0]}"
+    fi
+}
+
+check_recaptcha_domain() {
+    case $(recaptcha_site_key_error) in
+        'Invalid domain for site key')
+            warn "The reCAPTCHA key does not allow $DOMAIN, so uploads" \
+                 'will fail.  Add it to the key'"'"'s domains in the' \
+                 'reCAPTCHA admin console.  (If you just did, it can' \
+                 'take a few minutes to take effect.)' ;;
+        'Invalid site key')
+            warn 'Google does not recognize the reCAPTCHA site key.' ;;
+    esac
+}
+
+check_recaptcha() {
     if [[ -z $RECAPTCHA_SITE_KEY ]]; then
         warn 'reCAPTCHA is not configured: the site will accept' \
              'uploads from bots.'
+        return
     fi
+    check_recaptcha_key_pair
+    check_recaptcha_domain
 }
 
 #--------------------------------------------------------------------
@@ -462,6 +521,7 @@ main() {
     init_settings
     collect_settings
     check_dns
+    check_recaptcha
     install_docker
     write_config_files
     start_services
