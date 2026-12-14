@@ -31,11 +31,9 @@ APP_IMAGE=ghcr.io/jsquyres/ps-pdf:latest
 CADDY_IMAGE=caddy:2
 UPDATE_UNIT=ps-pdf-update
 
-DOMAIN=${DOMAIN:-}
-ACME_EMAIL=${ACME_EMAIL:-}
-RECAPTCHA_SITE_KEY=${RECAPTCHA_SITE_KEY:-}
-RECAPTCHA_SECRET_KEY=${RECAPTCHA_SECRET_KEY:-}
-PS_PDF_TEST_LOCAL_CA=${PS_PDF_TEST_LOCAL_CA:-}
+SETTINGS=(DOMAIN ACME_EMAIL RECAPTCHA_SITE_KEY RECAPTCHA_SECRET_KEY)
+# The settings given in the environment (even if empty)
+declare -A FROM_ENV=()
 
 info() { printf '\n==> %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
@@ -69,6 +67,20 @@ check_os() {
 # Settings
 #--------------------------------------------------------------------
 
+# Note which settings were given in the environment.  Even an empty
+# value counts: e.g., RECAPTCHA_SITE_KEY= clears a previous key.
+init_settings() {
+    local var
+    for var in "${SETTINGS[@]}"; do
+        if [[ -v $var ]]; then
+            FROM_ENV[$var]=1
+        else
+            printf -v "$var" '%s' ''
+        fi
+    done
+    PS_PDF_TEST_LOCAL_CA=${PS_PDF_TEST_LOCAL_CA:-}
+}
+
 # True if we can prompt on the terminal
 can_prompt() {
     (exec < /dev/tty) 2> /dev/null
@@ -82,7 +94,7 @@ read_previous_settings() {
     while IFS='=' read -r key value; do
         case $key in
             DOMAIN|ACME_EMAIL|RECAPTCHA_SITE_KEY|RECAPTCHA_SECRET_KEY)
-                if [[ -z ${!key} ]]; then
+                if [[ -z ${FROM_ENV[$key]:-} ]]; then
                     printf -v "$key" '%s' "$value"
                 fi
                 ;;
@@ -186,9 +198,25 @@ check_dns() {
 # Installation
 #--------------------------------------------------------------------
 
+# Refuse Docker installs this script cannot manage
+check_existing_docker() {
+    if command -v snap > /dev/null &&
+       snap list docker > /dev/null 2>&1; then
+        die 'Docker is installed as a snap, which this script does' \
+            'not support.  Remove it ("sudo snap remove docker"), or' \
+            'use a fresh server.'
+    fi
+    if ! docker compose version > /dev/null 2>&1; then
+        die 'Docker is installed, but without the Docker Compose' \
+            'plugin.  Install it (docker-compose-plugin with' \
+            "Docker's own packages, or docker-compose-v2 with" \
+            "Ubuntu's), then re-run this script."
+    fi
+}
+
 install_docker() {
-    if command -v docker > /dev/null &&
-       docker compose version > /dev/null 2>&1; then
+    if command -v docker > /dev/null; then
+        check_existing_docker
         info 'Docker and Docker Compose are already installed'
     else
         info 'Installing Docker'
@@ -199,22 +227,20 @@ install_docker() {
     systemctl enable --now docker
 }
 
-# Write stdin to a file with the given mode.  Return success only if
-# the file's contents changed.
+# Write stdin to a file with the given mode, replacing it atomically.
+# Exits the script on any error.
 write_file() {
     local path=$1 mode=$2 tmp
-    tmp=$(mktemp)
-    cat > "$tmp"
-    if [[ -f $path ]] && cmp -s "$tmp" "$path"; then
+    tmp=$(mktemp "$path.XXXXXX") || die "Cannot write $path"
+    if ! { cat > "$tmp" && chmod "$mode" "$tmp" &&
+           mv -f "$tmp" "$path"; }; then
         rm -f "$tmp"
-        return 1
+        die "Cannot write $path"
     fi
-    install -m "$mode" "$tmp" "$path"
-    rm -f "$tmp"
 }
 
 write_env_file() {
-    write_file "$INSTALL_DIR/.env" 600 <<EOF || true
+    write_file "$INSTALL_DIR/.env" 600 <<EOF
 # Written by install.sh: re-run it to change these settings.
 DOMAIN=$DOMAIN
 ACME_EMAIL=$ACME_EMAIL
@@ -235,18 +261,13 @@ caddyfile_contents() {
     printf '\treverse_proxy app:5000\n}\n'
 }
 
-# Sets CADDYFILE_CHANGED
 write_caddyfile() {
-    CADDYFILE_CHANGED=false
     mkdir -p "$INSTALL_DIR/caddy"
-    if caddyfile_contents |
-       write_file "$INSTALL_DIR/caddy/Caddyfile" 644; then
-        CADDYFILE_CHANGED=true
-    fi
+    caddyfile_contents | write_file "$INSTALL_DIR/caddy/Caddyfile" 644
 }
 
 write_compose_file() {
-    write_file "$INSTALL_DIR/compose.yaml" 644 <<EOF || true
+    write_file "$INSTALL_DIR/compose.yaml" 644 <<EOF
 # Written by install.sh: re-run it rather than editing this file.
 name: ps-pdf
 
@@ -257,6 +278,8 @@ services:
     environment:
       RECAPTCHA_SITE_KEY: \${RECAPTCHA_SITE_KEY}
       RECAPTCHA_SECRET_KEY: \${RECAPTCHA_SECRET_KEY}
+      # Log client addresses from Caddy's X-Forwarded-For header
+      TRUSTED_PROXY_COUNT: "1"
     volumes:
       - ./logs:/var/log/pdf-processor
 
@@ -282,7 +305,7 @@ EOF
 
 write_update_timer() {
     write_file "/etc/systemd/system/$UPDATE_UNIT.service" 644 \
-        <<EOF || true
+        <<EOF
 [Unit]
 Description=Update the PDF Letter Processor to the latest images
 Wants=network-online.target
@@ -297,7 +320,7 @@ ExecStart=/usr/bin/docker compose up -d --remove-orphans
 ExecStart=/usr/bin/docker image prune -f
 EOF
     write_file "/etc/systemd/system/$UPDATE_UNIT.timer" 644 \
-        <<EOF || true
+        <<EOF
 [Unit]
 Description=Daily update of the PDF Letter Processor
 
@@ -314,7 +337,7 @@ EOF
 }
 
 write_logrotate_config() {
-    write_file /etc/logrotate.d/ps-pdf 644 <<EOF || true
+    write_file /etc/logrotate.d/ps-pdf 644 <<EOF
 $INSTALL_DIR/logs/*.log {
     weekly
     rotate 8
@@ -341,14 +364,26 @@ write_config_files() {
 start_services() {
     info 'Downloading the latest images and starting the services'
     cd "$INSTALL_DIR"
-    local caddy_was_running
-    caddy_was_running=$(docker compose ps --quiet caddy)
     docker compose up -d --pull always --remove-orphans
-    # A running Caddy does not notice a changed Caddyfile on its own
-    if [[ -n $caddy_was_running && $CADDYFILE_CHANGED == true ]]; then
-        docker compose restart caddy
-    fi
+    reload_caddy
     docker image prune -f > /dev/null
+}
+
+# A running Caddy does not notice a changed Caddyfile on its own, so
+# always reload it (this does nothing if the configuration did not
+# change).  Retry while a just-started Caddy is still starting up.
+reload_caddy() {
+    local output _
+    for _ in $(seq 1 15); do
+        if output=$(docker compose exec -T caddy caddy reload \
+                        --config /etc/caddy/Caddyfile \
+                        --adapter caddyfile 2>&1); then
+            return 0
+        fi
+        sleep 2
+    done
+    printf '%s\n' "$output" >&2
+    die 'Could not apply the Caddy configuration (see above).'
 }
 
 wait_until_serving() {
@@ -383,6 +418,7 @@ EOF
 main() {
     require_root
     check_os
+    init_settings
     collect_settings
     check_dns
     install_docker

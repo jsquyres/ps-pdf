@@ -54,7 +54,8 @@ It then:
 - Installs Docker from Ubuntu's packages (unless Docker and Docker
   Compose are already installed).
 - Runs the app behind [Caddy](https://caddyserver.com), which gets and
-  renews an HTTPS certificate from Let's Encrypt.
+  renews an HTTPS certificate from Let's Encrypt.  The app logs the
+  real client addresses (see `TRUSTED_PROXY_COUNT`, below).
 - Installs a systemd timer that, every day between 03:00 and 04:00
   (server time), pulls the latest images (the app's `:latest` tag,
   which is published on every merge to `main`, and Caddy) and
