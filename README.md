@@ -287,4 +287,6 @@ base image.
 
 ## License
 
-This application is provided as-is for internal use.
+This project is licensed under the BSD 3-Clause License: see
+[LICENSE](LICENSE).  You may use, copy, modify and share it, as long
+as you keep the copyright notice, and it comes with no warranty.
