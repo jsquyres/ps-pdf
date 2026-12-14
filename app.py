@@ -4,6 +4,7 @@ import os
 import re
 import uuid
 import shutil
+import time
 import zipfile
 import requests
 from pathlib import Path
@@ -16,6 +17,10 @@ app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = '/tmp/pdf-processor/uploads'
 app.config['PROCESSING_FOLDER'] = '/tmp/pdf-processor/processing'
 app.config['MAX_CONTENT_LENGTH'] = 100 * 1024 * 1024  # 100MB max file size
+
+# Processing directories older than this (in seconds) are assumed to be
+# abandoned (i.e., processed but never downloaded) and are removed.
+STALE_DIR_MAX_AGE = 60 * 60
 
 # reCAPTCHA configuration
 RECAPTCHA_SITE_KEY = os.environ.get('RECAPTCHA_SITE_KEY', '')
@@ -313,9 +318,78 @@ def create_zip_file(processing_dir, zip_filename):
 
     return zip_path
 
+def remove_processing_dir(processing_dir):
+    """Remove a processing directory; log (don't raise) on failure."""
+    try:
+        shutil.rmtree(processing_dir)
+    except FileNotFoundError:
+        # Another worker may have already removed it
+        pass
+    except OSError as e:
+        app.logger.error(f"Error cleaning up {processing_dir}: {e}")
+
+def list_processing_dirs():
+    """
+    Return the entries in the processing folder.  Return an empty list
+    if the folder is missing (e.g., removed by a /tmp cleaner; uploads
+    will recreate it) or cannot be read.
+    """
+    try:
+        return list(Path(app.config['PROCESSING_FOLDER']).iterdir())
+    except FileNotFoundError:
+        return []
+    except OSError as e:
+        app.logger.error(f"Error listing processing folder: {e}")
+        return []
+
+def remove_stale_processing_dirs():
+    """
+    Remove processing directories older than STALE_DIR_MAX_AGE.
+    These are left behind by uploads that were never downloaded.
+    This is best-effort housekeeping: it never raises.
+    """
+    cutoff = time.time() - STALE_DIR_MAX_AGE
+    for entry in list_processing_dirs():
+        try:
+            is_stale = entry.is_dir() and entry.stat().st_mtime < cutoff
+        except OSError:
+            continue
+        if is_stale:
+            remove_processing_dir(entry)
+
+DOWNLOAD_GONE_MESSAGE = (
+    'This download is no longer available.  Each result can be '
+    'downloaded only once, and results that are not downloaded are '
+    'deleted after an hour.  Please process the PDF again.'
+)
+DOWNLOAD_FAILED_MESSAGE = (
+    'The download could not be opened.  Please process the PDF again.'
+)
+
+def download_error_page(message, status):
+    """
+    Render an HTML error page for a failed download.  Downloads are
+    browser navigations (not fetch() calls), so a JSON error would
+    replace the app with raw JSON.
+    """
+    return render_template('download_error.html', message=message), status
+
+def send_zip(zip_file):
+    """Build a response that sends an open zip file as an attachment."""
+    response = send_file(
+        zip_file,
+        as_attachment=True,
+        download_name='processed_letters.zip',
+        mimetype='application/zip'
+    )
+    # send_file() only sets Content-Length when given a path
+    response.content_length = os.fstat(zip_file.fileno()).st_size
+    return response
+
 @app.route('/')
 def index():
     """Display the upload form."""
+    remove_stale_processing_dirs()
     return render_template('index.html', recaptcha_site_key=RECAPTCHA_SITE_KEY)
 
 @app.route('/robots.txt')
@@ -344,10 +418,13 @@ def upload_file():
     if not file.filename.lower().endswith('.pdf'):
         return jsonify({'error': 'File must be a PDF'}), 400
 
+    remove_stale_processing_dirs()
+
+    # Create unique processing directory
+    process_id = str(uuid.uuid4())
+    processing_dir = Path(app.config['PROCESSING_FOLDER']) / process_id
+
     try:
-        # Create unique processing directory
-        process_id = str(uuid.uuid4())
-        processing_dir = Path(app.config['PROCESSING_FOLDER']) / process_id
         processing_dir.mkdir(parents=True, exist_ok=True)
 
         # Save uploaded file
@@ -385,39 +462,46 @@ def upload_file():
         })
 
     except Exception as e:
+        remove_processing_dir(processing_dir)
         return jsonify({'error': str(e)}), 500
 
-@app.route('/download/<process_id>')
+@app.route('/download/<uuid:process_id>')
 def download_file(process_id):
-    """Download the processed zip file."""
+    """
+    Download the processed zip file, and remove its processing
+    directory.
+
+    The zip file is opened and then the whole processing directory is
+    removed before the response is sent.  On POSIX systems, an open
+    file remains readable after it is unlinked, so the download still
+    succeeds, and the disk space is freed when the file is closed.
+
+    (Using response.call_on_close() for this cleanup does not work:
+    send_file() returns a direct-passthrough response, and Werkzeug
+    never calls close() on those.)
+    """
+    processing_root = Path(app.config['PROCESSING_FOLDER'])
+    processing_dir = processing_root / str(process_id)
+    zip_path = processing_dir / 'processed_letters.zip'
+
     try:
-        processing_dir = Path(app.config['PROCESSING_FOLDER']) / process_id
-        zip_path = processing_dir / 'processed_letters.zip'
+        zip_file = open(zip_path, 'rb')
+    except FileNotFoundError:
+        return download_error_page(DOWNLOAD_GONE_MESSAGE, 404)
+    except OSError as e:
+        app.logger.error(f"Error opening {zip_path}: {e}")
+        return download_error_page(DOWNLOAD_FAILED_MESSAGE, 500)
 
-        if not zip_path.exists():
-            return jsonify({'error': 'File not found'}), 404
+    response = send_zip(zip_file)
 
-        # Send file and schedule cleanup
-        response = send_file(
-            zip_path,
-            as_attachment=True,
-            download_name='processed_letters.zip',
-            mimetype='application/zip'
-        )
+    if request.method == 'HEAD':
+        # A HEAD response has no body, so it must not use up the
+        # one-time download
+        zip_file.close()
+    else:
+        remove_processing_dir(processing_dir)
 
-        # Clean up the processing directory after sending the file
-        @response.call_on_close
-        def cleanup():
-            try:
-                if processing_dir.exists():
-                    shutil.rmtree(processing_dir)
-            except Exception as e:
-                app.logger.error(f"Error cleaning up {processing_dir}: {e}")
-
-        return response
-
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    return response
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=False)

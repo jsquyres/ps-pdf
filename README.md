@@ -240,11 +240,30 @@ python app.py
 
 The application will be available at `http://localhost:5000`
 
+## Running the Tests
+
+The tests generate their own sample master PDF (made-up letters laid
+out the way the app expects), so no real data is needed:
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The tests also run in GitHub Actions on every push and pull request,
+using the same Python version as the `Dockerfile`.  The Docker image
+is only built and deployed if the tests pass.
+
 ## Security Notes
 
 - **Bot Protection**: reCAPTCHA v3 is implemented to prevent automated abuse (requires configuration)
 - **Search Engine Protection**: robots.txt endpoint prevents search engine indexing
-- **Temporary File Cleanup**: Uploaded PDFs are automatically cleaned up after download
+- **Temporary File Cleanup**: Uploaded PDFs and generated files are
+  removed when the ZIP is downloaded (so each result can be downloaded
+  only once) or when processing fails.  Results that are never
+  downloaded are removed once they are more than an hour old, the
+  next time anyone loads the page or uploads a PDF; on an idle server,
+  they remain until then.
 - No user authentication is implemented
 - For production use, consider adding:
   - User authentication/authorization

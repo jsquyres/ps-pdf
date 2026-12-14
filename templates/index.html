@@ -210,6 +210,11 @@
             display: block;
         }
 
+        #download-note {
+            font-size: 14px;
+            margin: 15px 0 5px;
+        }
+
         .btn-secondary {
             background: #6c757d;
             margin-top: 10px;
@@ -259,6 +264,10 @@
                 Split into <strong id="letters-count">0</strong> individual letters
             </div>
             <button class="btn" id="download-btn">Download ZIP File</button>
+            <div class="success-info" id="download-note" hidden>
+                Each result can be downloaded only once.  To download
+                it again, process the PDF again.
+            </div>
             <button class="btn btn-secondary" id="reset-btn">Process Another PDF</button>
         </div>
     </div>
@@ -281,6 +290,7 @@
 
         const lettersCount = document.getElementById('letters-count');
         const downloadBtn = document.getElementById('download-btn');
+        const downloadNote = document.getElementById('download-note');
         const resetBtn = document.getElementById('reset-btn');
 
         // Click to select file
@@ -386,8 +396,24 @@
         downloadBtn.addEventListener('click', () => {
             if (processId) {
                 window.location.href = `/download/${processId}`;
+                markDownloaded();
             }
         });
+
+        // The server deletes the result once its download starts, so
+        // a second click could only fail.
+        function markDownloaded() {
+            processId = null;
+            downloadBtn.disabled = true;
+            downloadBtn.textContent = 'Downloaded';
+            downloadNote.hidden = false;
+        }
+
+        function resetDownloadButton() {
+            downloadBtn.disabled = false;
+            downloadBtn.textContent = 'Download ZIP File';
+            downloadNote.hidden = true;
+        }
 
         // Reset button click
         resetBtn.addEventListener('click', () => {
@@ -397,6 +423,7 @@
             fileInfo.classList.remove('visible');
             processBtn.disabled = true;
             hideError();
+            resetDownloadButton();
 
             successSection.classList.remove('visible');
             uploadSection.style.display = 'block';
