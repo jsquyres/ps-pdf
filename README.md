@@ -36,8 +36,9 @@ The application uses two environment variables:
 
 ### Building the Docker Image
 
+From the top-level directory of this repository:
+
 ```bash
-cd ps-queries/ps-contribution-web-app
 docker build -t pdf-letter-processor .
 ```
 
