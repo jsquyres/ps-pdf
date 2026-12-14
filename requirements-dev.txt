@@ -1,0 +1,4 @@
+# Requirements for running the tests (not needed in production)
+-r requirements.txt
+pytest==9.2.0
+reportlab==5.1.3

@@ -240,6 +240,20 @@ python app.py
 
 The application will be available at `http://localhost:5000`
 
+## Running the Tests
+
+The tests generate their own sample master PDF (made-up letters laid
+out the way the app expects), so no real data is needed:
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The tests also run in GitHub Actions on every push and pull request,
+using the same Python version as the `Dockerfile`.  The Docker image
+is only built and deployed if the tests pass.
+
 ## Security Notes
 
 - **Bot Protection**: reCAPTCHA v3 is implemented to prevent automated abuse (requires configuration)
