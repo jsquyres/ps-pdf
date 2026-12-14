@@ -84,8 +84,14 @@ jobs:
         cache-from: type=gha
         cache-to: type=gha,mode=max
 
+    # Deployment is disabled unless the DEPLOY_ENABLED repository
+    # variable is set to "true" (there is currently no server running
+    # this image).
     - name: Deploy to remote server
-      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      if: >-
+        vars.DEPLOY_ENABLED == 'true' &&
+        github.event_name == 'push' &&
+        github.ref == 'refs/heads/main'
       uses: appleboy/ssh-action@v1.0.3
       with:
         host: ps-pdf.squyres.com

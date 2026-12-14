@@ -252,7 +252,12 @@ pytest
 
 The tests also run in GitHub Actions on every push and pull request,
 using the same Python version as the `Dockerfile`.  The Docker image
-is only built and deployed if the tests pass.
+is only built (and, for the `main` branch, pushed to `ghcr.io`) if the
+tests pass.
+
+The workflow can also deploy the image to a server over SSH after
+each push to `main`.  That step is disabled unless the
+`DEPLOY_ENABLED` repository variable is set to `true`.
 
 ## Security Notes
 
