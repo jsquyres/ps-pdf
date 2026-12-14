@@ -1,4 +1,4 @@
-name: Build and Deploy Docker Image
+name: Test and Build Docker Image
 
 on:
   push:
@@ -6,6 +6,8 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+
+# Actions are pinned to commit SHAs (Dependabot keeps them up to date)
 
 jobs:
   test:
@@ -15,7 +17,7 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     # Test with the same Python version that the Docker image uses
     - name: Get the Dockerfile's Python version
@@ -25,7 +27,7 @@ jobs:
         echo "version=$version" >> "$GITHUB_OUTPUT"
 
     - name: Set up Python
-      uses: actions/setup-python@v7
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ steps.python.outputs.version }}
         cache: pip
@@ -46,14 +48,14 @@ jobs:
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v4
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
     - name: Log in to GitHub Container Registry
       if: github.event_name != 'pull_request'
-      uses: docker/login-action@v4
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
       with:
         registry: ghcr.io
         username: ${{ github.actor }}
@@ -61,7 +63,7 @@ jobs:
 
     - name: Extract metadata
       id: meta
-      uses: docker/metadata-action@v6
+      uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
       with:
         images: ghcr.io/${{ github.repository }}
         # {{branch}} is empty for pull requests, which would make an
@@ -74,7 +76,7 @@ jobs:
           type=raw,value=latest,enable={{is_default_branch}}
 
     - name: Build and push Docker image
-      uses: docker/build-push-action@v7
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
       with:
         context: .
         platforms: linux/amd64,linux/arm64
@@ -83,30 +85,3 @@ jobs:
         labels: ${{ steps.meta.outputs.labels }}
         cache-from: type=gha
         cache-to: type=gha,mode=max
-
-    # Deployment is disabled unless the DEPLOY_ENABLED repository
-    # variable is set to "true" (there is currently no server running
-    # this image).
-    - name: Deploy to remote server
-      if: >-
-        vars.DEPLOY_ENABLED == 'true' &&
-        github.event_name == 'push' &&
-        github.ref == 'refs/heads/main'
-      uses: appleboy/ssh-action@v1.2.5
-      with:
-        host: ps-pdf.squyres.com
-        username: ${{ secrets.SSH_USER }}
-        key: ${{ secrets.SSH_PRIVATE_KEY }}
-        script: |
-          echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-          docker pull ghcr.io/${{ github.repository }}:latest
-          docker stop ps-pdf || true
-          docker rm ps-pdf || true
-          docker run -d \
-              --name ps-pdf \
-              -p 5000:5000 \
-              --restart unless-stopped \
-              -v ~/pdf-processor-logs:/var/log/pdf-processor \
-              -e RECAPTCHA_SITE_KEY='${{ secrets.RECAPTCHA_SITE_KEY }}' \
-              -e RECAPTCHA_SECRET_KEY='${{ secrets.RECAPTCHA_SECRET_KEY }}' \
-              ghcr.io/${{ github.repository }}:latest
