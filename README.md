@@ -46,6 +46,8 @@ needs no GitHub credentials.
 
 Before running it:
 
+- Give the server at least 1 GB of RAM: the script refuses to
+  install on less.
 - Point a DNS name (e.g., `pdf.example.com`) at the server.
 - Open ports 80 and 443 to the internet (e.g., in your cloud
   provider's firewall or security group).

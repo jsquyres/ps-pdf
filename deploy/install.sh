@@ -37,6 +37,10 @@ IMAGE_SOURCES=(
     https://github.com/caddyserver/caddy-docker
 )
 UPDATE_UNIT=ps-pdf-update
+# The app, Caddy and Docker need about 700 MB, so the server needs at
+# least 1 GB of RAM.  The kernel keeps some for itself (a 1 GB
+# DigitalOcean droplet reports 961 MiB), so the check allows for that.
+MIN_MEMORY_MIB=850
 
 SETTINGS=(DOMAIN ACME_EMAIL RECAPTCHA_SITE_KEY RECAPTCHA_SECRET_KEY)
 # The settings given in the environment (even if empty)
@@ -67,6 +71,16 @@ check_os() {
     [[ $id == ubuntu ]] || die 'This script only supports Ubuntu.'
     if [[ $version_id != 26.04 ]]; then
         warn "This script was tested on Ubuntu 26.04, not $version_id."
+    fi
+}
+
+check_memory() {
+    local total_kib
+    total_kib=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
+    [[ $total_kib =~ ^[0-9]+$ ]] || die 'Cannot read /proc/meminfo.'
+    if (( total_kib / 1024 < MIN_MEMORY_MIB )); then
+        die "This server has $(( total_kib / 1024 )) MiB of RAM, but" \
+            'the app needs at least 1 GB.'
     fi
 }
 
@@ -444,6 +458,7 @@ EOF
 main() {
     require_root
     check_os
+    check_memory
     init_settings
     collect_settings
     check_dns
