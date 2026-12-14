@@ -1,0 +1,148 @@
+name: Build Desktop Apps
+
+# Build the Windows and macOS apps (desktop_app.py) on every push and
+# pull request.  Pushing a version tag (e.g., "v1.2.0") on a commit on
+# main also runs the tests, then publishes the apps as a GitHub
+# Release.
+#
+# Actions are pinned to commit SHAs (Dependabot keeps them up to date)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple Silicon)
+            runner: macos-15
+          - name: macOS (Intel)
+            runner: macos-15-intel
+          - name: Windows
+            runner: windows-latest
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # All of the history and tags, for the version number
+        fetch-depth: 0
+
+    # Not the Dockerfile's Python 3.15: there, cryptography (which
+    # pdfplumber uses) installs an "abi3t" wheel, which needs a
+    # python3t.dll that PyInstaller does not bundle, so the Windows
+    # app cannot start
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+        cache: pip
+        cache-dependency-path: requirements*.txt
+
+    - name: Install dependencies
+      run: |
+        reportlab=$(grep '^reportlab==' requirements-dev.txt)
+        pip install -r requirements-desktop.txt "$reportlab"
+
+    - name: Build the app, and test it
+      env:
+        # For the version: for a pull request, its own commit (not the
+        # merge commit that GitHub checks out), and its number
+        SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        python tests/sample_pdf.py sample.pdf
+        python desktop/build.py --self-test sample.pdf
+
+    - name: Upload the app
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ matrix.runner }}
+        path: |
+          dist/*.zip
+          dist/*-Windows.exe
+        if-no-files-found: error
+
+  # The same tests as docker-build.yml (which does not run for tags),
+  # before a release
+  test:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+        cache: pip
+        cache-dependency-path: requirements*.txt
+
+    - name: Install dependencies
+      run: pip install -r requirements-dev.txt
+
+    # The desktop app's tests need a display: use a virtual one, and
+    # fail (rather than skip) them if they cannot run
+    - name: Install a virtual display
+      run: sudo apt-get install -y -q xvfb
+
+    - name: Run tests
+      env:
+        REQUIRE_GUI_TESTS: "1"
+      run: xvfb-run -a pytest -v
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ build, test ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # All of the history, to check where the tag is
+        fetch-depth: 0
+
+    - name: Check that the tag is on main
+      run: |
+        if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+          echo "::error::$GITHUB_REF_NAME is not on main: not releasing it"
+          exit 1
+        fi
+
+    - name: Download the apps
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        path: apps
+        merge-multiple: true
+
+    - name: Publish the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TITLE: ParishKit EOY PDF contribution processor
+      run: |
+        gh release create "$GITHUB_REF_NAME" apps/* \
+          --title "$TITLE $GITHUB_REF_NAME" \
+          --notes-file desktop/release-notes.md \
+          --generate-notes

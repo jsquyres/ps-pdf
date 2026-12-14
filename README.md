@@ -1,8 +1,7 @@
 # ParishSoft PDF Letter Processor
 
-A small website that takes a ParishSoft contribution-letter "master"
-PDF (one big PDF with every family's letter in it) and gives back a
-ZIP file with:
+Takes a ParishSoft contribution-letter "master" PDF (one big PDF
+with every family's letter in it) and makes:
 
 - One PDF per family, named with the family's envelope number and
   name (e.g., `12345_John_Doe.pdf`).
@@ -10,7 +9,58 @@ ZIP file with:
   letter that has an odd number of pages, so that each letter starts
   on a new sheet of paper when it is printed double-sided.
 
-## Installing it
+It comes two ways:
+
+- **[A desktop app](#the-desktop-app-windows-and-macos) for Windows
+  and macOS.**  Download it and double-click it: nothing needs to be
+  installed.
+- **[A website](#the-website-installing-it-on-a-server) on your own
+  server**, for people to use from their web browsers.  Installing it
+  takes one command.
+
+## The desktop app (Windows and macOS)
+
+Download the file for your computer from the
+[latest release][latest-release], then double-click it:
+
+- **Windows:** `ParishKit-EOY-PDF-Contribution-Processor-...-Windows.exe`
+- **Mac with Apple Silicon (M1 or later):**
+  `ParishKit-EOY-PDF-Contribution-Processor-...-macOS-AppleSilicon.zip`
+- **Mac with an Intel processor:**
+  `ParishKit-EOY-PDF-Contribution-Processor-...-macOS-Intel.zip`
+
+(To tell which kind of Mac you have, open the Apple menu → **About
+This Mac**: "Chip" means Apple Silicon; "Processor" means Intel.)
+
+The apps are not signed, so the first time you open one, your
+computer warns you about it:
+
+- **Windows:** in the "Windows protected your PC" window, click
+  **More info**, then **Run anyway**.
+- **macOS:** after macOS says that it cannot open the app, open
+  **System Settings → Privacy & Security**, scroll down, and click
+  **Open Anyway** next to "ParishKit EOY PDF contribution processor".
+
+After that, the app opens normally.  To use it:
+
+1. Click **Choose PDF…**, and choose the master PDF.
+2. Click **Choose Folder…**, and choose the folder for the results.
+3. Choose what to make (both are checked at first):
+   - a new PDF that will be friendly for printing double sided
+     (`<name>-double-sided.pdf`, for a master PDF named
+     `<name>.pdf`: each letter has an even number of pages)
+   - individual output letters (an `individual-letters` folder,
+     with one PDF per family)
+4. Click **Go**.
+
+When it is done, the app shows a link to each result: click one to
+open it.  Click **Start Over** to process another PDF, or **Quit**.
+If the folder already has a result from an earlier run, the app asks
+before replacing it.
+
+[latest-release]: https://github.com/jsquyres/ps-pdf/releases/latest
+
+## The website: installing it on a server
 
 Installing takes one command, run on a new server.
 
@@ -104,7 +154,7 @@ it.
 
 Running the command again is always safe.
 
-## Using it
+## Using the website
 
 1. Open the site in a web browser.
 2. Choose the master PDF (or drag and drop it onto the page), then
@@ -119,8 +169,13 @@ processed_letters.zip
 │   ├── 12345_John_Doe.pdf
 │   ├── 12346_Jane_Smith.pdf
 │   └── ...
-└── even_page_letters.pdf
+└── master-double-sided.pdf
 ```
+
+The double-sided PDF is named after the PDF you chose (here,
+`master.pdf`), with any spaces or unusual characters in its name
+replaced (e.g., `Letters 2026.pdf` becomes
+`Letters_2026-double-sided.pdf`).
 
 Each result can be downloaded **only once**: the server deletes the
 files as soon as the download starts.  Results that are never
@@ -135,7 +190,7 @@ first page of each letter.
 ---
 
 **Everything below is for advanced users.**  Nothing below is needed
-to install or use the site.
+to install or use the desktop app or the website.
 
 ## What the installer sets up
 
@@ -246,14 +301,14 @@ defaults to 0 (no proxy).
 - Uploads are limited to 100 MB, and each request to 5 minutes.
 - Uploaded and generated files live in `/tmp/pdf-processor` (inside
   the container) until they are deleted, as described in
-  [Using it](#using-it).
+  [Using the website](#using-the-website).
 - `/robots.txt` asks search engines not to index the site.
 - There is no login: anyone who knows the site's address can use it.
   reCAPTCHA keeps bots out, but not people.
 
 ## Development
 
-To run the app without Docker, with Python 3.11 or later:
+To run the website without Docker, with Python 3.11 or later:
 
 ```bash
 pip install -r requirements.txt
@@ -262,6 +317,32 @@ flask --app app run
 
 Then open `http://localhost:5000`.  (On macOS, port 5000 may be taken
 by AirPlay Receiver: add `--port 5001`.)
+
+### The desktop app
+
+The desktop app (`desktop_app.py`) uses the same PDF processing as
+the website (`letters.py`), with a [Tkinter][tkinter] window.  To run
+it from source, with a Python that includes Tkinter:
+
+```bash
+pip install -r requirements-desktop.txt
+python desktop_app.py
+```
+
+To package it for the computer you are on (a zipped `.app` on macOS,
+a single `.exe` on Windows) with [PyInstaller][pyinstaller]:
+
+```bash
+python desktop/build.py
+```
+
+The result is in `dist/`.  For a commit with a version tag (e.g.,
+`v1.2.0`), the app shows "Version 1.2.0"; for any other commit, it
+shows "Development build", with the commit (e.g., "Development build
+after 1.2.0 (a6b9a12)").
+
+[tkinter]: https://docs.python.org/3/library/tkinter.html
+[pyinstaller]: https://pyinstaller.org
 
 ### Running the tests
 
@@ -273,6 +354,9 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
+The desktop app's tests need a Python that includes Tkinter, and a
+display; without them, they are skipped.
+
 ### GitHub Actions and Dependabot
 
 On every push and pull request, GitHub Actions runs the tests (with
@@ -280,6 +364,20 @@ the same Python version as the `Dockerfile`), then builds the Docker
 image.  For pushes to `main`, it also publishes the image to
 `ghcr.io/jsquyres/ps-pdf` as `:latest`, which servers installed with
 the install command pick up within a day.
+
+It also builds the desktop apps (on Apple Silicon and Intel Macs, and
+on Windows), and checks that each one can process a sample PDF.  To
+publish them as a release, push a version tag on a commit on `main`:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+That runs the tests too; if they pass, and the apps build, the
+release has the three apps, and the first-run instructions from
+`desktop/release-notes.md`.  (A tag on a commit that is not on `main`
+is not released.)
 
 The actions are pinned to commit SHAs.  Dependabot opens weekly pull
 requests to update the actions, the Python packages, and the Docker
@@ -290,3 +388,8 @@ base image.
 This project is licensed under the BSD 3-Clause License: see
 [LICENSE](LICENSE).  You may use, copy, modify and share it, as long
 as you keep the copyright notice, and it comes with no warranty.
+
+The [ParishKit](https://github.com/epiphany40223/parishkit) logo (in
+`desktop/`) is from the ParishKit project, which is also licensed
+under the BSD 3-Clause License.  The desktop app's icon is the logo's
+emblem, with an envelope badge added (by `desktop/build.py`).

@@ -3,51 +3,16 @@
 import io
 
 import pytest
-from reportlab.lib.pagesizes import letter
-from reportlab.pdfgen import canvas
 
 import app as app_module
-
-# The letters in the generated master PDF:
-# (envelope number, family name, number of pages)
-LETTERS = [
-    (1001, "John and Mary Doe", 1),
-    (1002, "Jane Smith", 2),
-    (1003, "The O'Brien Family", 3),
-    (1004, "Bob Jones", 1),
-    (1005, "Ann Lee", 2),
-]
-
-
-def expected_filename(envelope, name):
-    """The individual-letter filename the app should produce."""
-    return f"{envelope}_{name.replace(' ', '_')}.pdf"
-
-
-def draw_letter(pdf, envelope, name, num_pages):
-    """
-    Draw one letter, laid out the way the app expects a ParishSoft
-    contribution letter to be: "<envelope> Date Printed:" with the
-    family name on the next line, and a "Page X of Y" footer.
-    """
-    for page in range(1, num_pages + 1):
-        if page == 1:
-            pdf.drawString(72, 700, f"{envelope} Date Printed: 12/13/2026")
-            pdf.drawString(72, 685, name)
-            pdf.drawString(72, 670, "123 Main St")
-        pdf.drawString(72, 500, f"Body of the letter for {name}")
-        pdf.drawString(250, 40, f"Page {page} of {num_pages}")
-        pdf.showPage()
+from sample_pdf import write_sample_pdf
 
 
 @pytest.fixture(scope="session")
 def letters_pdf(tmp_path_factory):
-    """Path to a generated master PDF containing all of LETTERS."""
+    """Path to a generated master PDF (see sample_pdf.LETTERS)."""
     path = tmp_path_factory.mktemp("pdf") / "master.pdf"
-    pdf = canvas.Canvas(str(path), pagesize=letter)
-    for envelope, name, num_pages in LETTERS:
-        draw_letter(pdf, envelope, name, num_pages)
-    pdf.save()
+    write_sample_pdf(path)
     return path
 
 
