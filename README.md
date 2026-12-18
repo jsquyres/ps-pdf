@@ -9,6 +9,13 @@ with every family's letter in it) and makes:
   letter that has an odd number of pages, so that each letter starts
   on a new sheet of paper when it is printed double-sided.
 
+> **The desktop app has moved.**  It is now
+> [ParishKit Statements][statements], part of the
+> [ParishKit][parishkit] repository, where it is developed and
+> released (as `statements-v…` releases) from now on.  The website
+> stays here.  Until ParishKit Statements makes its first release,
+> use the desktop app's last release from here, [v1.0.0][v1.0.0].
+
 It comes two ways:
 
 - **[A desktop app](#the-desktop-app-windows-and-macos) for Windows
@@ -59,6 +66,9 @@ If the folder already has a result from an earlier run, the app asks
 before replacing it.
 
 [latest-release]: https://github.com/jsquyres/ps-pdf/releases/latest
+[statements]: https://github.com/epiphany40223/parishkit/tree/main/src/parishkit/statements
+[parishkit]: https://github.com/epiphany40223/parishkit
+[v1.0.0]: https://github.com/jsquyres/ps-pdf/releases/tag/v1.0.0
 
 ## The website: installing it on a server
 
@@ -319,6 +329,10 @@ Then open `http://localhost:5000`.  (On macOS, port 5000 may be taken
 by AirPlay Receiver: add `--port 5001`.)
 
 ### The desktop app
+
+New work on the desktop app happens in ParishKit, as
+[ParishKit Statements][statements]; the code here is the v1.0.0
+version.
 
 The desktop app (`desktop_app.py`) uses the same PDF processing as
 the website (`letters.py`), with a [Tkinter][tkinter] window.  To run
